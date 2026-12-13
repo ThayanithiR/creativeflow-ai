@@ -1,0 +1,403 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CreativeFlow AI</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #101114;
+            color: #f5f5f5;
+        }
+
+        header {
+            padding: 22px 8%;
+            border-bottom: 1px solid #292b32;
+            font-size: 21px;
+            font-weight: bold;
+        }
+
+        header span {
+            color: #9d8cff;
+        }
+
+        main {
+            max-width: 850px;
+            margin: 55px auto;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 34px;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #a0a0aa;
+            margin-bottom: 35px;
+        }
+
+        .panel {
+            background: #1b1d23;
+            border: 1px solid #30323a;
+            border-radius: 14px;
+            padding: 22px;
+            margin-bottom: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 120px;
+            padding: 15px;
+            background: #111318;
+            border: 1px solid #383b45;
+            border-radius: 9px;
+            color: white;
+            font-size: 15px;
+            resize: vertical;
+        }
+
+        button {
+            margin-top: 15px;
+            padding: 13px 22px;
+            background: #7864e9;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status {
+            color: #a0a0aa;
+            margin-top: 15px;
+        }
+
+        .task {
+            padding: 15px;
+            margin-top: 12px;
+            background: #252730;
+            border-radius: 9px;
+        }
+
+        .success {
+            color: #5dd69b;
+        }
+
+        .error {
+            color: #ff7777;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .metric {
+            background: #252730;
+            padding: 18px;
+            border-radius: 9px;
+        }
+
+        .metric strong {
+            display: block;
+            font-size: 25px;
+            margin-top: 8px;
+        }
+
+        .muted {
+            color: #a0a0aa;
+            font-size: 13px;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 600px) {
+            main {
+                margin: 25px auto;
+            }
+
+            h1 {
+                font-size: 27px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    Creative<span>Flow</span> AI
+</header>
+
+<main>
+
+    <h1>Create your next campaign.</h1>
+
+    <p class="subtitle">
+        Your AI creative agent plans and executes marketing workflows.
+    </p>
+
+    <section class="panel">
+
+        <h3>Describe your campaign</h3>
+
+        <textarea
+            id="prompt"
+            placeholder="Example: Create a premium image and promotional video for my sports shoes."
+        ></textarea>
+
+        <button id="generateBtn" onclick="generateCampaign()">
+            Generate Campaign
+        </button>
+
+        <p id="status" class="status">
+            Ready for your instructions.
+        </p>
+
+    </section>
+
+    <section id="results" class="hidden">
+
+        <div class="panel">
+
+            <h3>Execution Overview</h3>
+
+            <p id="executionId" class="muted"></p>
+
+            <p id="workflowStatus"></p>
+
+        </div>
+
+        <div class="panel">
+
+            <h3>Task Results</h3>
+
+            <div id="taskResults"></div>
+
+        </div>
+
+        <div class="panel">
+
+            <h3>Workflow Evaluation</h3>
+
+            <div class="metrics">
+
+                <div class="metric">
+                    <span class="muted">Total tasks</span>
+                    <strong id="totalTasks">0</strong>
+                </div>
+
+                <div class="metric">
+                    <span class="muted">Completed</span>
+                    <strong id="completedTasks">0</strong>
+                </div>
+
+                <div class="metric">
+                    <span class="muted">Failed</span>
+                    <strong id="failedTasks">0</strong>
+                </div>
+
+                <div class="metric">
+                    <span class="muted">Success rate</span>
+                    <strong id="successRate">0%</strong>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="panel">
+            <h3>Raw API Response</h3>
+            <pre id="rawResponse"></pre>
+        </div>
+
+    </section>
+
+</main>
+
+<script>
+
+
+async function generateCampaign() {
+
+    const prompt = document.getElementById("prompt").value.trim();
+    const button = document.getElementById("generateBtn");
+    const status = document.getElementById("status");
+    const results = document.getElementById("results");
+
+    if (prompt.length < 5) {
+        status.textContent = "Please enter at least 5 characters.";
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Submitting...";
+    results.classList.add("hidden");
+
+    try {
+
+        // 1. Submit a new background job
+        const response = await fetch("/agent/jobs", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                message: prompt
+            })
+        });
+
+        const job = await response.json();
+
+        if (!response.ok) {
+            throw new Error(job.detail || "Could not create job");
+        }
+
+        const jobId = job.job_id;
+
+        status.textContent = "Job accepted. ID: " + jobId;
+
+        button.textContent = "Agent working...";
+
+        // 2. Poll the backend until the job finishes
+        let attempts = 0;
+        const maxAttempts = 120;
+
+        while (attempts < maxAttempts) {
+
+            await new Promise(resolve =>
+                setTimeout(resolve, 1500)
+            );
+
+            const statusResponse = await fetch(
+                "/agent/jobs/" + encodeURIComponent(jobId)
+            );
+
+            const currentJob = await statusResponse.json();
+
+            if (!statusResponse.ok) {
+                throw new Error(
+                    currentJob.detail || "Could not retrieve job"
+                );
+            }
+
+            status.textContent =
+                "Agent workflow status: " + currentJob.status;
+
+            if (currentJob.status === "completed") {
+
+                displayResults(currentJob.result);
+                status.textContent = "Campaign workflow completed!";
+                return;
+            }
+
+            if (currentJob.status === "failed") {
+
+                if (currentJob.result) {
+                    displayResults(currentJob.result);
+                }
+
+                throw new Error(
+                    currentJob.error || "Agent workflow failed"
+                );
+            }
+
+            attempts++;
+        }
+
+        throw new Error("Job polling timed out. Check the job ID.");
+
+    } catch (error) {
+
+        status.textContent = "Error: " + error.message;
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent = "Generate Campaign";
+
+    }
+}
+
+
+
+function displayResults(data) {
+
+    const execution = data.execution;
+    const evaluation = execution.evaluation;
+
+    document.getElementById("results").classList.remove("hidden");
+
+    document.getElementById("executionId").textContent =
+        "Execution ID: " + execution.execution_id;
+
+    document.getElementById("workflowStatus").textContent =
+        "Workflow status: " + execution.status;
+
+    const taskContainer = document.getElementById("taskResults");
+
+    taskContainer.replaceChildren();
+
+    for (const [taskId, result] of Object.entries(execution.results)) {
+
+        const task = document.createElement("div");
+        task.className = "task";
+
+        const title = document.createElement("strong");
+        title.textContent = taskId + " — " + (result.tool || "Task");
+
+        const status = document.createElement("p");
+        status.className =
+            result.status === "completed" ? "success" : "error";
+        status.textContent = "Status: " + result.status;
+
+        const output = document.createElement("pre");
+        output.textContent = JSON.stringify(result.output || result, null, 2);
+
+        task.append(title, status, output);
+        taskContainer.appendChild(task);
+
+    }
+
+    document.getElementById("totalTasks").textContent =
+        evaluation.total_tasks;
+
+    document.getElementById("completedTasks").textContent =
+        evaluation.completed_tasks;
+
+    document.getElementById("failedTasks").textContent =
+        evaluation.failed_tasks;
+
+    document.getElementById("successRate").textContent =
+        evaluation.success_rate + "%";
+
+    document.getElementById("rawResponse").textContent =
+        JSON.stringify(data, null, 2);
+}
+
+</script>
+
+</body>
+</html>
