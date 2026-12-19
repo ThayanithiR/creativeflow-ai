@@ -35,7 +35,7 @@ The application uses a custom agent orchestration backend to plan tasks, route t
 - Cloudflare image provider integration.
 - Environment-based image provider selection.
 
-**Provider status:** The mock workflow is covered by automated tests. Cloudflare image generation has been successfully verified with a live API call through the application. Generated output was validated as a genuine PNG image (1024 Ã— 1024). The Cloudflare image-editing API path is implemented but has not yet been independently verified with a live request.
+**Provider status:** The mock workflow is covered by automated tests. Cloudflare image generation has been successfully verified with a live API call through the application. Generated output was validated as a genuine PNG image (1024 Ã— 1024). Cloudflare image editing has also been successfully verified with a live API request. The edited output was validated as a genuine PNG image (1024 x 1024), and the original reference image was preserved.
 
 ## Architecture
 
@@ -296,7 +296,7 @@ The frontend lint and production build have both been verified successfully duri
 
 - Conversation history is not persisted to a database.
 - In-memory conversation state is lost when the backend restarts.
-- Live Cloudflare image generation is verified; live Cloudflare image editing has not been independently verified.
+- Live Cloudflare image generation and image editing are verified with successful API requests.
 - Video generation is outside the current prototype scope.
 - Authentication and multi-user access controls are not implemented.
 - The custom orchestration approach does not use the fal Agent SDK.
