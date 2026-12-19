@@ -40,6 +40,39 @@ class CloudflareImageProvider:
             f"{self.account_id}/ai/run/{self.model}"
         )
 
+
+    def _save_png(self, image_bytes: bytes, prefix: str) -> tuple[str, int]:
+
+        with Image.open(BytesIO(image_bytes)) as image:
+            image.load()
+
+            if image.mode in ("RGBA", "LA") or "transparency" in image.info:
+                image = image.convert("RGBA")
+            else:
+                image = image.convert("RGB")
+
+            buffer = BytesIO()
+            image.save(buffer, format="PNG")
+
+        png_bytes = buffer.getvalue()
+
+        output_dir = (
+            BACKEND_DIR / "app" / "static" / "generated"
+        )
+
+        output_dir.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        filename = f"{prefix}_{uuid.uuid4().hex}.png"
+        output_file = output_dir / filename
+
+        output_file.write_bytes(png_bytes)
+
+        return filename, len(png_bytes)
+
+
     def generate_image(self, description: str, context: dict) -> dict:
 
         payload = {
@@ -101,20 +134,10 @@ class CloudflareImageProvider:
             if not image_bytes:
                 raise RuntimeError("Generated image is empty")
 
-            output_dir = (
-                BACKEND_DIR / "app" / "static" / "generated"
-            )
-
-            output_dir.mkdir(
-                parents=True,
-                exist_ok=True
-            )
-
-            filename = f"image_{uuid.uuid4().hex}.png"
-
-            output_file = output_dir / filename
-
-            output_file.write_bytes(image_bytes)
+            filename, file_size = self._save_png(
+                    image_bytes,
+                    "image"
+                )
 
             return {
                 "status": "completed",
@@ -124,7 +147,7 @@ class CloudflareImageProvider:
                     "description": description,
                     "provider": "cloudflare",
                     "content_type": "image/png",
-                    "file_size": len(image_bytes)
+                    "file_size": file_size
                 }
             }
 
@@ -275,15 +298,11 @@ class CloudflareImageProvider:
             if not image_bytes:
                 raise RuntimeError("Edited image is empty")
 
-            # Save as a new file; preserve the original.
-            output_dir = (
-                BACKEND_DIR / "app" / "static" / "generated"
+            # Save as a genuine PNG; preserve the original.
+            filename, file_size = self._save_png(
+                image_bytes,
+                "edited"
             )
-
-            filename = f"edited_{uuid.uuid4().hex}.png"
-            output_file = output_dir / filename
-
-            output_file.write_bytes(image_bytes)
 
             return {
                 "status": "completed",
@@ -293,7 +312,7 @@ class CloudflareImageProvider:
                     "description": description,
                     "provider": "cloudflare",
                     "content_type": "image/png",
-                    "file_size": len(image_bytes),
+                    "file_size": file_size,
                     "source_asset_id": current_image.get("asset_id")
                 }
             }
