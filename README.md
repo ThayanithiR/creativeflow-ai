@@ -98,32 +98,31 @@ The application uses a custom agent orchestration backend to plan tasks, route t
 
 ```text
 creativeflow-ai/
-â”œâ”€â”€ README.md
-â”œâ”€â”€ .gitignore
-â”œâ”€â”€ backend/
-â”‚   â”œâ”€â”€ .env.example
-â”‚   â”œâ”€â”€ requirements.txt
-â”‚   â”œâ”€â”€ app/
-â”‚   â”‚   â”œâ”€â”€ main.py
-â”‚   â”‚   â”œâ”€â”€ agents/
-â”‚   â”‚   â”œâ”€â”€ conversations/
-â”‚   â”‚   â”œâ”€â”€ providers/
-â”‚   â”‚   â”œâ”€â”€ schemas/
-â”‚   â”‚   â”œâ”€â”€ static/
-â”‚   â”‚   â””â”€â”€ tools/
-â”‚   â”œâ”€â”€ scripts/
-â”‚   â”‚   â””â”€â”€ manual/
-â”‚   â””â”€â”€ tests/
-â””â”€â”€ frontend/
-    â”œâ”€â”€ package.json
-    â””â”€â”€ src/
-        â”œâ”€â”€ app/
-        â”‚   â”œâ”€â”€ api/
-        â”‚   â”œâ”€â”€ globals.css
-        â”‚   â”œâ”€â”€ layout.tsx
-        â”‚   â””â”€â”€ page.tsx
-        â””â”€â”€ lib/
-```
+|-- README.md
+|-- .gitignore
+|-- backend/
+|   |-- .env.example
+|   |-- requirements.txt
+|   |-- app/
+|   |   |-- main.py
+|   |   |-- agents/
+|   |   |-- conversations/
+|   |   |-- providers/
+|   |   |-- schemas/
+|   |   |-- static/
+|   |   `-- tools/
+|   |-- scripts/
+|   |   `-- manual/
+|   `-- tests/
+`-- frontend/
+    |-- package.json
+    `-- src/
+        |-- app/
+        |   |-- api/
+        |   |-- globals.css
+        |   |-- layout.tsx
+        |   `-- page.tsx
+        `-- lib/
 
 ## Getting started
 
