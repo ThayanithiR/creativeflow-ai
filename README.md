@@ -237,7 +237,7 @@ python -m pytest tests/ -q
 Latest verified result (December 19, 2026):
 
 ```text
-46 passed, 1 warning
+50 passed, 1 warning
 ```
 
 The warning is a Starlette/httpx deprecation notice and does not cause test failures.
@@ -264,6 +264,7 @@ The frontend lint and production build have both been verified successfully duri
 ### Version 1  Current prototype
 
 - Conversational image creation workflow.
+- Server-sent event (SSE) streaming for execution progress and results.
 - Agent-based planning and tool execution.
 - Reference image uploads.
 - Image editing through conversational prompts.

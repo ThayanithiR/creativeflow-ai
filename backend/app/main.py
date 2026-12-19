@@ -1,4 +1,9 @@
 
+import asyncio
+import json
+
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import FileResponse, StreamingResponse
 import uuid
 import logging
 
@@ -10,7 +15,6 @@ from fastapi import (
     File
 )
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
 
 from app.schemas.agent import PlanRequest
 from app.agents.planner import create_plan
@@ -272,10 +276,10 @@ async def upload_conversation_image(
 # Conversational image-generation agent
 # --------------------------------------------------
 
-@app.post("/conversations/{conversation_id}/chat")
-async def chat_with_agent(
+async def process_conversation_message(
     conversation_id: str,
-    request: PlanRequest
+    request: PlanRequest,
+    on_event=None
 ):
     conversation = conversation_manager.get_conversation(
         conversation_id
@@ -287,14 +291,12 @@ async def chat_with_agent(
             detail="Conversation not found"
         )
 
-    # Save the user's message
     try:
         conversation_manager.add_message(
             conversation_id,
             "user",
             request.message
         )
-
     except ValueError as error:
         raise HTTPException(
             status_code=404,
@@ -302,20 +304,15 @@ async def chat_with_agent(
         )
 
     try:
-        # Combine the original request with the clarification answer
         effective_request = request
 
         pending_request = conversation.get("pending_request")
         pending_type = conversation.get("pending_type")
 
         if pending_request:
-
             if pending_type == "image_required":
-                # The user must first generate or upload an image.
                 effective_request = request
-
             else:
-                # Normal clarification, such as asking which product.
                 effective_request = PlanRequest(
                     message=(
                         f"{pending_request}\n"
@@ -327,16 +324,14 @@ async def chat_with_agent(
             conversation["pending_request"] = None
             conversation["pending_type"] = None
 
-        # Create the image-generation plan
         current_image = conversation.get("current_image")
 
         plan = create_plan(
             effective_request,
             current_image=current_image
         )
-        # Ask for clarification instead of generating an image
-        if plan.requires_clarification:
 
+        if plan.requires_clarification:
             conversation["pending_request"] = request.message
 
             if current_image is None and plan.steps == []:
@@ -350,7 +345,7 @@ async def chat_with_agent(
                 plan.clarification_question
             )
 
-            return {
+            result = {
                 "conversation": conversation_manager.get_conversation(
                     conversation_id
                 ),
@@ -359,21 +354,27 @@ async def chat_with_agent(
                 "requires_clarification": True
             }
 
-        # Execute the plan when enough information is available
+            if on_event:
+                await on_event({
+                    "type": "clarification",
+                    "message": plan.clarification_question
+                })
+
+            return result
+
         execution = await execute_plan(
             plan,
             context={
                 "current_image": current_image
-            }
+            },
+            on_event=on_event
         )
-
 
         assistant_message = (
             "Your image operation could not be completed. "
             "Please try again."
         )
 
-        # Determine whether this task generates or edits an image.
         operation = (
             plan.steps[0].tool_name
             if plan.steps
@@ -386,20 +387,16 @@ async def chat_with_agent(
             else "generated"
         )
 
-        # Check the execution result.
         if execution.get("status") == "completed":
-
             results = execution.get("results", {})
 
             step_id = plan.steps[0].step_id if plan.steps else None
             image_result = results.get(step_id, {}) if step_id else {}
 
             if image_result.get("status") == "completed":
-
                 image_output = image_result.get("output", {})
 
                 if image_output.get("asset_id"):
-
                     conversation_manager.add_image(
                         conversation_id,
                         image_output
@@ -408,34 +405,28 @@ async def chat_with_agent(
                     assistant_message = (
                         f"Your image has been {operation_label} successfully."
                     )
-
                 else:
                     assistant_message = (
                         "The image operation finished, "
                         "but no valid image was returned."
                     )
-
             else:
                 assistant_message = (
                     image_result.get("error")
                     or "The image operation failed."
                 )
-
         else:
             assistant_message = (
                 execution.get("error")
                 or "The image operation failed. Please try again."
             )
 
-
-        # Save the assistant's response
         conversation_manager.add_message(
             conversation_id,
             "assistant",
             assistant_message
         )
 
-        # Return the updated conversation and execution details
         return {
             "conversation": conversation_manager.get_conversation(
                 conversation_id
@@ -443,6 +434,9 @@ async def chat_with_agent(
             "plan": plan,
             "execution": execution
         }
+
+    except HTTPException:
+        raise
 
     except Exception:
         logger.exception(
@@ -454,6 +448,89 @@ async def chat_with_agent(
             status_code=500,
             detail="Something went wrong while processing your request."
         )
+
+
+@app.post("/conversations/{conversation_id}/chat")
+async def chat_with_agent(
+    conversation_id: str,
+    request: PlanRequest
+):
+    return await process_conversation_message(
+        conversation_id,
+        request
+    )
+
+
+@app.post("/conversations/{conversation_id}/chat/stream")
+async def stream_chat_with_agent(
+    conversation_id: str,
+    request: PlanRequest
+):
+    async def event_stream():
+        event_queue = asyncio.Queue()
+
+        async def publish_event(event: dict):
+            await event_queue.put(event)
+
+        task = asyncio.create_task(
+            process_conversation_message(
+                conversation_id,
+                request,
+                on_event=publish_event
+            )
+        )
+
+        try:
+            while not task.done() or not event_queue.empty():
+                try:
+                    event = await asyncio.wait_for(
+                        event_queue.get(),
+                        timeout=0.25
+                    )
+                except asyncio.TimeoutError:
+                    continue
+
+                yield (
+                    f"data: {json.dumps(jsonable_encoder(event))}\n\n"
+                )
+
+            try:
+                result = task.result()
+
+                yield (
+                    "data: "
+                    + json.dumps(jsonable_encoder({
+                        "type": "result",
+                        "data": result
+                    }))
+                    + "\n\n"
+                )
+
+            except HTTPException as error:
+                yield (
+                    "data: "
+                    + json.dumps({
+                        "type": "error",
+                        "message": error.detail,
+                        "status_code": error.status_code
+                    })
+                    + "\n\n"
+                )
+
+            yield 'data: {"type":"done"}\n\n'
+
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no"
+        }
+    )
 
 
 # --------------------------------------------------

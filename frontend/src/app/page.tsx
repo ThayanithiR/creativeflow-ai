@@ -1,4 +1,4 @@
-
+﻿
 "use client";
 
 import { useRef, useState } from "react";
@@ -25,6 +25,9 @@ export default function Home() {
   const [assets, setAssets] = useState<ImageAsset[]>([]);
   const [activeProject, setActiveProject] = useState("My workspace");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationStatus, setGenerationStatus] = useState(
+  "Preparing your request..."
+   );
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -140,14 +143,16 @@ export default function Home() {
 
     setPrompt("");
     setIsGenerating(true);
+    setGenerationStatus("Preparing your request...");
 
     try {
       const id = await getOrCreateConversation();
 
-      const response = await fetch("/api/conversations", {
-        method: "PUT",
+      const response = await fetch("/api/conversations/stream", {
+        method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Accept: "text/event-stream",
         },
         body: JSON.stringify({
           conversation_id: id,
@@ -155,17 +160,149 @@ export default function Home() {
         }),
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Image generation failed.");
+      if (!response.ok || !response.body) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(
+          data.error || "Could not start the image generation process."
+        );
       }
 
-      // Handle clarification questions before checking image execution
-      if (data.requires_clarification) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      let buffer = "";
+      type StreamTask = {
+  tool?: string;
+  status?: string;
+  output?: { url?: string };
+};
+
+type StreamResult = {
+  requires_clarification?: boolean;
+  plan?: { clarification_question?: string };
+  conversation?: {
+    messages?: { content?: string }[];
+    images?: { url?: string }[];
+  };
+  execution?: {
+    status?: string;
+    error?: string;
+    results?: Record<string, StreamTask>;
+  };
+};
+
+const finalResult: { current: StreamResult | null } = {
+  current: null,
+};
+
+let streamError: string | null = null;
+
+      function processFrame(frame: string) {
+        const dataLine = frame
+          .split("\n")
+          .find((line) => line.startsWith("data:"));
+
+        if (!dataLine) return;
+
+        const rawData = dataLine.slice(5).trim();
+        if (!rawData) return;
+
+        const event = JSON.parse(rawData) as {
+          type?: string;
+          message?: string;
+          description?: string;
+          step_id?: string;
+          error?: string;
+          data?: StreamResult;
+        };
+
+        switch (event.type) {
+          case "planning":
+            setGenerationStatus(
+              event.message || "Planning your image..."
+            );
+            break;
+
+          case "execution_started":
+            setGenerationStatus("Starting image creation...");
+            break;
+
+          case "step_started":
+            setGenerationStatus(
+              event.description
+                ? `Working on: ${event.description}`
+                : event.step_id
+                  ? `Working on: ${event.step_id}`
+                  : "Creating your image..."
+            );
+            break;
+
+          case "step_completed":
+            setGenerationStatus("Finishing your image...");
+            break;
+
+          case "step_skipped":
+            setGenerationStatus("Updating your image workflow...");
+            break;
+
+          case "clarification":
+            setGenerationStatus("Preparing your response...");
+            break;
+
+          case "error":
+            streamError =
+              event.message || event.error || "Image generation failed.";
+            break;
+
+          case "result":
+            finalResult.current = event.data || null;
+            break;
+
+          case "done":
+            setGenerationStatus("Almost done...");
+            break;
+        }
+      }
+
+      while (true) {
+        const { value: chunk, done } = await reader.read();
+
+        if (done) break;
+
+        buffer += decoder.decode(chunk, { stream: true });
+        buffer = buffer.replace(/\r\n/g, "\n");
+
+        let boundary = buffer.indexOf("\n\n");
+
+        while (boundary !== -1) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+
+          processFrame(frame);
+
+          boundary = buffer.indexOf("\n\n");
+        }
+      }
+
+      buffer += decoder.decode();
+
+      if (buffer.trim()) {
+        processFrame(buffer);
+      }
+
+      const streamResult = finalResult.current;
+
+    if (!streamResult) {
+        throw new Error(
+          streamError || "The server did not return a final result."
+        );
+      }
+
+      // Handle clarification questions
+      if (streamResult.requires_clarification) {
         const clarification =
-          data.plan?.clarification_question ||
-          data.conversation?.messages?.at(-1)?.content ||
+          streamResult.plan?.clarification_question ||
+          streamResult.conversation?.messages?.at(-1)?.content ||
           "Could you provide a little more detail?";
 
         setMessages((previous) => [
@@ -176,33 +313,18 @@ export default function Home() {
         return;
       }
 
-
-
-      const execution = data.execution;
+      const execution = streamResult.execution;
       const results = execution?.results || {};
 
       const imageTask = Object.values(results).find(
-        (task: unknown) => {
-          const item = task as {
-            tool?: string;
-            status?: string;
-          };
-
-          return (
-            ["image_generate", "image_edit"].includes(item.tool || "") &&
-            item.status === "completed"
-          );
-        }
-      ) as {
-        tool?: string;
-        output?: {
-          url?: string;
-        };
-      } | undefined;
+        (task) =>
+          ["image_generate", "image_edit"].includes(task.tool || "") &&
+          task.status === "completed"
+      );
 
       const relativeImageUrl =
         imageTask?.output?.url ||
-        data.conversation?.images?.at(-1)?.url;
+        streamResult.conversation?.images?.at(-1)?.url;
 
       const imageUrl = relativeImageUrl
         ? `${BACKEND_URL}${relativeImageUrl}`
@@ -210,7 +332,9 @@ export default function Home() {
 
       if (execution?.status !== "completed") {
         throw new Error(
-          execution?.error || "The image generation failed."
+          execution?.error ||
+            streamError ||
+            "The image generation failed."
         );
       }
 
@@ -219,9 +343,9 @@ export default function Home() {
         {
           role: "assistant",
           content:
-          imageTask?.tool === "image_edit"
-            ? "Your image has been edited successfully."
-            : "Your image has been generated successfully.",
+            imageTask?.tool === "image_edit"
+              ? "Your image has been edited successfully."
+              : "Your image has been generated successfully.",
           imageUrl,
         },
       ]);
@@ -250,8 +374,10 @@ export default function Home() {
       ]);
     } finally {
       setIsGenerating(false);
+      setGenerationStatus("Preparing your request...");
     }
   }
+
 
   function newConversation() {
     if (isGenerating) return;
@@ -411,7 +537,7 @@ export default function Home() {
 
               {isGenerating && (
                 <div className="connection-note" aria-live="polite">
-                  Synthesis is creating your image. This may take a little while...
+                  {generationStatus}
                 </div>
               )}
             </div>
