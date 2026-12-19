@@ -35,7 +35,7 @@ The application uses a custom agent orchestration backend to plan tasks, route t
 - Cloudflare image provider integration.
 - Environment-based image provider selection.
 
-**Provider status:** The mock workflow is covered by automated tests. Cloudflare image generation has been successfully verified with a live API call through the application. Generated output was validated as a genuine PNG image (1024 Ã— 1024). Cloudflare image editing has also been successfully verified with a live API request. The edited output was validated as a genuine PNG image (1024 x 1024), and the original reference image was preserved.
+**Provider status:** The mock workflow is covered by automated tests. Cloudflare image generation has been successfully verified with a live API call through the application. Generated output was validated as a genuine PNG image (1024 x 1024). Cloudflare image editing has also been successfully verified with a live API request. The edited output was validated as a genuine PNG image (1024 x 1024), and the original reference image was preserved.
 
 ## Architecture
 
@@ -215,6 +215,7 @@ Both default to `http://127.0.0.1:8000`.
 | POST | `/conversations/{conversation_id}/messages` | Add a conversation message |
 | POST | `/conversations/{conversation_id}/images` | Upload a reference image |
 | POST | `/conversations/{conversation_id}/chat` | Submit a conversational creative request |
+| POST | `/conversations/{conversation_id}/chat/stream` | Stream conversational execution progress and results using SSE |
 | POST | `/agent/plan` | Create an execution plan |
 | POST | `/agent/run` | Execute a workflow synchronously |
 | POST | `/agent/jobs` | Submit a background workflow |
