@@ -29,3 +29,10 @@ Thumbs.db
 
 # Logs
 *.log
+
+
+# Generated image assets
+backend/app/static/generated/*
+
+# Local backup files
+*.backup

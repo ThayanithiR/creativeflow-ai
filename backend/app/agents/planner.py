@@ -2,67 +2,98 @@
 from app.schemas.agent import PlanRequest, AgentPlan, PlanStep
 
 
-def create_plan(request: PlanRequest) -> AgentPlan:
+def create_plan(
+    request: PlanRequest,
+    current_image: dict | None = None
+) -> AgentPlan:
 
-    message = request.message.lower()
+    message = request.message.strip()
+    normalized = message.lower()
 
-    steps = []
+    edit_indicators = [
+        "edit", "change", "modify", "replace",
+        "remove", "add", "make it",
+        "make the background", "change the background",
+        "remove the background", "different color",
+        "different colour", "brighter", "darker",
+        "crop", "resize", "redesign", "improve",
+    ]
 
-    wants_image = any(
-        word in message
-        for word in ["image", "photo", "picture", "poster"]
+    wants_edit = any(
+        phrase in normalized
+        for phrase in edit_indicators
     )
 
-    wants_video = any(
-        word in message
-        for word in ["video", "reel", "animation"]
-    )
-
-    wants_copy = any(
-        word in message
-        for word in ["caption", "copy", "description", "text"]
-    )
-
-    # Default campaign behavior
-    if not (wants_image or wants_video or wants_copy):
-        wants_image = True
-        wants_video = True
-        wants_copy = True
-
-    # Image generation task
-    if wants_image:
-        steps.append(
-            PlanStep(
-                step_id="task_1",
-                tool_name="image_generate",
-                description="Create a marketing image"
+    if wants_edit and current_image is None:
+        return AgentPlan(
+            goal=message,
+            steps=[],
+            requires_clarification=True,
+            clarification_question=(
+                "There is no existing image to edit. "
+                "Please generate or upload an image first."
             )
         )
 
-    # Video generation task
-    if wants_video:
-        dependencies = ["task_1"] if wants_image else []
+    if wants_edit and current_image is not None:
+        image_step = PlanStep(
+            step_id="task_1",
+            tool_name="image_edit",
+            description=message
+        )
 
-        steps.append(
-            PlanStep(
-                step_id=f"task_{len(steps) + 1}",
-                tool_name="video_generate",
-                description="Create a promotional video",
-                depends_on=dependencies
+        return AgentPlan(
+            goal=message,
+            steps=[image_step],
+            requires_clarification=False
+        )
+
+    vague_subject_phrases = [
+        "my product",
+        "the product",
+        "a product",
+        "my brand",
+        "the brand",
+        "something",
+    ]
+
+    has_vague_subject = any(
+        phrase in normalized
+        for phrase in vague_subject_phrases
+    )
+
+    subject_indicators = [
+        "shoe", "shoes", "sneaker", "sneakers",
+        "watch", "phone", "laptop", "bottle",
+        "perfume", "bag", "dress", "shirt",
+        "car", "food", "coffee", "jewelry",
+        "product photo",
+    ]
+
+    has_subject = any(
+        word in normalized
+        for word in subject_indicators
+    )
+
+    if has_vague_subject and not has_subject:
+        return AgentPlan(
+            goal=message,
+            steps=[],
+            requires_clarification=True,
+            clarification_question=(
+                "What product or subject would you like me to create "
+                "an image for? Please describe it briefly."
             )
         )
 
-    # Marketing copy task
-    if wants_copy:
-        steps.append(
-            PlanStep(
-                step_id=f"task_{len(steps) + 1}",
-                tool_name="campaign_copy",
-                description="Write promotional marketing copy"
-            )
-        )
+    image_step = PlanStep(
+        step_id="task_1",
+        tool_name="image_generate",
+        description=message
+    )
 
     return AgentPlan(
-        goal=request.message,
-        steps=steps
+        goal=message,
+        steps=[image_step],
+        requires_clarification=False
     )

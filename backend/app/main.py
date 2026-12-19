@@ -1,31 +1,56 @@
+
 import uuid
 import logging
-from fastapi import BackgroundTasks, HTTPException
+
+from fastapi import (
+    BackgroundTasks,
+    HTTPException,
+    FastAPI,
+    UploadFile,
+    File
+)
 from fastapi.staticfiles import StaticFiles
-from fastapi import FastAPI
-from app.schemas.agent import PlanRequest
-from app.agents.planner import create_plan
-from app.agents.router import execute_plan
-from app.agents.router import checkpoint_manager
 from fastapi.responses import FileResponse
 
-# Basic application logging
+from app.schemas.agent import PlanRequest
+from app.agents.planner import create_plan
+from app.agents.router import execute_plan, checkpoint_manager
+from app.conversations.manager import ConversationManager
+from pathlib import Path
+from io import BytesIO
+from PIL import Image, UnidentifiedImageError
+
+
+# --------------------------------------------------
+# Logging and application setup
+# --------------------------------------------------
+
 logging.basicConfig(level=logging.INFO)
 
 logger = logging.getLogger("creativeflow")
 
-# In-memory job storage
+app = FastAPI(
+    title="CreativeFlow AI",
+    description="AI-powered image generation agent",
+    version="1.0.0"
+)
+
+# In-memory storage
 jobs = {}
+conversation_manager = ConversationManager()
 
-async def process_agent_job(job_id: str, request):
 
+# --------------------------------------------------
+# Background agent job
+# --------------------------------------------------
+
+async def process_agent_job(job_id: str, request: PlanRequest):
     jobs[job_id]["status"] = "running"
 
     logger.info("Job %s started", job_id)
 
     try:
         plan = create_plan(request)
-
         execution = await execute_plan(plan)
 
         jobs[job_id]["result"] = {
@@ -45,19 +70,15 @@ async def process_agent_job(job_id: str, request):
         )
 
     except Exception as error:
-
         jobs[job_id]["status"] = "failed"
         jobs[job_id]["error"] = str(error)
 
         logger.exception("Job %s failed", job_id)
 
 
-app = FastAPI(
-    title="CreativeFlow AI",
-    description="AI-powered creative campaign agent",
-    version="1.0.0"
-)
-
+# --------------------------------------------------
+# Basic endpoints
+# --------------------------------------------------
 
 @app.get("/")
 def home():
@@ -72,17 +93,381 @@ async def health_check():
     }
 
 
+# --------------------------------------------------
+# Conversation endpoints
+# --------------------------------------------------
+
+@app.post("/conversations")
+async def create_conversation():
+    conversation = conversation_manager.create_conversation()
+    return conversation
+
+
+@app.get("/conversations/{conversation_id}")
+async def get_conversation(conversation_id: str):
+    conversation = conversation_manager.get_conversation(
+        conversation_id
+    )
+
+    if conversation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found"
+        )
+
+    return conversation
+
+
+@app.post("/conversations/{conversation_id}/messages")
+async def add_conversation_message(
+    conversation_id: str,
+    request: dict
+):
+    role = request.get("role")
+    content = request.get("content")
+
+    if not role or not content:
+        raise HTTPException(
+            status_code=400,
+            detail="Role and content are required"
+        )
+
+    try:
+        message = conversation_manager.add_message(
+            conversation_id,
+            role,
+            content
+        )
+
+        return message
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
+
+# --------------------------------------------------
+# Image upload endpoint
+# --------------------------------------------------
+
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024
+
+GENERATED_DIR = (
+    Path(__file__).resolve().parent
+    / "static"
+    / "generated"
+)
+
+
+@app.post("/conversations/{conversation_id}/images")
+async def upload_conversation_image(
+    conversation_id: str,
+    file: UploadFile = File(...)
+):
+    conversation = conversation_manager.get_conversation(
+        conversation_id
+    )
+
+    if conversation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found"
+        )
+
+    allowed_types = {
+        "image/png",
+        "image/jpeg",
+        "image/webp"
+    }
+
+    if file.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=415,
+            detail="Only PNG, JPEG and WebP images are supported"
+        )
+
+    try:
+        image_bytes = await file.read(MAX_UPLOAD_SIZE + 1)
+
+        if not image_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded image is empty"
+            )
+
+        if len(image_bytes) > MAX_UPLOAD_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Image must be 10 MB or smaller"
+            )
+
+        try:
+            with Image.open(BytesIO(image_bytes)) as uploaded_image:
+                uploaded_image.verify()
+
+            with Image.open(BytesIO(image_bytes)) as uploaded_image:
+                if uploaded_image.format not in {
+                    "PNG", "JPEG", "WEBP"
+                }:
+                    raise HTTPException(
+                        status_code=415,
+                        detail="Unsupported image format"
+                    )
+
+                uploaded_image.load()
+                normalized_image = uploaded_image.convert("RGBA")
+
+                buffer = BytesIO()
+                normalized_image.save(buffer, format="PNG")
+                normalized_bytes = buffer.getvalue()
+
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded file is not a valid image"
+            )
+
+        import uuid
+
+        filename = f"uploaded_{uuid.uuid4().hex}.png"
+
+        GENERATED_DIR.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        output_path = GENERATED_DIR / filename
+        output_path.write_bytes(normalized_bytes)
+
+        image_data = {
+            "asset_id": f"uploaded-{uuid.uuid4().hex[:8]}",
+            "url": f"/generated/{filename}",
+            "description": file.filename or "Uploaded image",
+            "provider": "upload",
+            "content_type": "image/png",
+            "file_size": len(normalized_bytes)
+        }
+
+        conversation_manager.add_image(
+            conversation_id,
+            image_data
+        )
+
+        return {
+            "status": "success",
+            "image": image_data,
+            "conversation": conversation_manager.get_conversation(
+                conversation_id
+            )
+        }
+
+    finally:
+        await file.close()
+
+
+
+# --------------------------------------------------
+# Conversational image-generation agent
+# --------------------------------------------------
+
+@app.post("/conversations/{conversation_id}/chat")
+async def chat_with_agent(
+    conversation_id: str,
+    request: PlanRequest
+):
+    conversation = conversation_manager.get_conversation(
+        conversation_id
+    )
+
+    if conversation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found"
+        )
+
+    # Save the user's message
+    try:
+        conversation_manager.add_message(
+            conversation_id,
+            "user",
+            request.message
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
+    try:
+        # Combine the original request with the clarification answer
+        effective_request = request
+
+        pending_request = conversation.get("pending_request")
+        pending_type = conversation.get("pending_type")
+
+        if pending_request:
+
+            if pending_type == "image_required":
+                # The user must first generate or upload an image.
+                effective_request = request
+
+            else:
+                # Normal clarification, such as asking which product.
+                effective_request = PlanRequest(
+                    message=(
+                        f"{pending_request}\n"
+                        f"Additional details: {request.message}"
+                    ),
+                    conversation_id=conversation_id
+                )
+
+            conversation["pending_request"] = None
+            conversation["pending_type"] = None
+
+        # Create the image-generation plan
+        current_image = conversation.get("current_image")
+
+        plan = create_plan(
+            effective_request,
+            current_image=current_image
+        )
+        # Ask for clarification instead of generating an image
+        if plan.requires_clarification:
+
+            conversation["pending_request"] = request.message
+
+            if current_image is None and plan.steps == []:
+                conversation["pending_type"] = "image_required"
+            else:
+                conversation["pending_type"] = "details_required"
+
+            conversation_manager.add_message(
+                conversation_id,
+                "assistant",
+                plan.clarification_question
+            )
+
+            return {
+                "conversation": conversation_manager.get_conversation(
+                    conversation_id
+                ),
+                "plan": plan,
+                "execution": None,
+                "requires_clarification": True
+            }
+
+        # Execute the plan when enough information is available
+        execution = await execute_plan(
+            plan,
+            context={
+                "current_image": current_image
+            }
+        )
+
+
+        assistant_message = (
+            "Your image operation could not be completed. "
+            "Please try again."
+        )
+
+        # Determine whether this task generates or edits an image.
+        operation = (
+            plan.steps[0].tool_name
+            if plan.steps
+            else "image_generate"
+        )
+
+        operation_label = (
+            "edited"
+            if operation == "image_edit"
+            else "generated"
+        )
+
+        # Check the execution result.
+        if execution.get("status") == "completed":
+
+            results = execution.get("results", {})
+
+            step_id = plan.steps[0].step_id if plan.steps else None
+            image_result = results.get(step_id, {}) if step_id else {}
+
+            if image_result.get("status") == "completed":
+
+                image_output = image_result.get("output", {})
+
+                if image_output.get("asset_id"):
+
+                    conversation_manager.add_image(
+                        conversation_id,
+                        image_output
+                    )
+
+                    assistant_message = (
+                        f"Your image has been {operation_label} successfully."
+                    )
+
+                else:
+                    assistant_message = (
+                        "The image operation finished, "
+                        "but no valid image was returned."
+                    )
+
+            else:
+                assistant_message = (
+                    image_result.get("error")
+                    or "The image operation failed."
+                )
+
+        else:
+            assistant_message = (
+                execution.get("error")
+                or "The image operation failed. Please try again."
+            )
+
+
+        # Save the assistant's response
+        conversation_manager.add_message(
+            conversation_id,
+            "assistant",
+            assistant_message
+        )
+
+        # Return the updated conversation and execution details
+        return {
+            "conversation": conversation_manager.get_conversation(
+                conversation_id
+            ),
+            "plan": plan,
+            "execution": execution
+        }
+
+    except Exception:
+        logger.exception(
+            "Conversation chat failed for %s",
+            conversation_id
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Something went wrong while processing your request."
+        )
+
+
+# --------------------------------------------------
+# Agent planning and execution
+# --------------------------------------------------
+
 @app.post("/agent/plan")
 async def generate_plan(request: PlanRequest):
-
     return create_plan(request)
 
 
 @app.post("/agent/run")
 async def run_agent(request: PlanRequest):
-
     plan = create_plan(request)
-
     execution = await execute_plan(plan)
 
     return {
@@ -91,9 +476,12 @@ async def run_agent(request: PlanRequest):
     }
 
 
+# --------------------------------------------------
+# Checkpoint endpoint
+# --------------------------------------------------
+
 @app.get("/agent/checkpoint/{execution_id}")
 async def get_checkpoint(execution_id: str):
-
     checkpoint = checkpoint_manager.load(execution_id)
 
     if checkpoint is None:
@@ -108,13 +496,15 @@ async def get_checkpoint(execution_id: str):
     }
 
 
+# --------------------------------------------------
+# Background job endpoints
+# --------------------------------------------------
 
 @app.post("/agent/jobs", status_code=202)
 async def create_agent_job(
     request: PlanRequest,
     background_tasks: BackgroundTasks
 ):
-
     job_id = str(uuid.uuid4())
 
     jobs[job_id] = {
@@ -139,7 +529,6 @@ async def create_agent_job(
 
 @app.get("/agent/jobs/{job_id}")
 async def get_agent_job(job_id: str):
-
     job = jobs.get(job_id)
 
     if job is None:
@@ -151,7 +540,10 @@ async def get_agent_job(job_id: str):
     return job
 
 
-
+# --------------------------------------------------
+# Serve frontend static files
+# Keep this as the final route
+# --------------------------------------------------
 
 app.mount(
     "/",

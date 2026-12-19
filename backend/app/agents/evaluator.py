@@ -12,7 +12,11 @@ def validate_tool_result(tool_name: str, result: dict):
     if not isinstance(output, dict):
         raise ValueError("Tool output must be a dictionary")
 
-    if tool_name in ["image_generate", "video_generate"]:
+    if tool_name in [
+    "image_generate",
+    "image_edit",
+    "video_generate"
+    ]:
 
         asset_id = output.get("asset_id")
 

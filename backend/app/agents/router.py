@@ -1,3 +1,4 @@
+
 import uuid
 
 from app.agents.checkpoint import CheckpointManager
@@ -11,8 +12,10 @@ from app.agents.evaluator import (
 )
 
 
-async def execute_plan(plan: AgentPlan) -> dict:
-
+async def execute_plan(
+    plan: AgentPlan,
+    context: dict | None = None
+) -> dict:
     state = AgentState(goal=plan.goal)
     execution_id = str(uuid.uuid4())
 
@@ -45,13 +48,20 @@ async def execute_plan(plan: AgentPlan) -> dict:
 
                 tool = get_tool(step.tool_name)
 
+                is_image_operation = (
+                        step.tool_name in ["image_generate", "image_edit"]
+                    )
+
                 result = await execute_with_retry(
                     tool=tool,
                     description=step.description,
-                    context=state.results,
-                    max_attempts=3,
+                    context={
+                        **(context or {}),
+                        **state.results
+                    },
+                    max_attempts=1 if is_image_operation else 3,
                     base_delay=1,
-                    timeout=10
+                    timeout=180 if is_image_operation else 10
                 )
 
                 validation = validate_tool_result(
@@ -60,8 +70,6 @@ async def execute_plan(plan: AgentPlan) -> dict:
                 )
 
                 result["validation"] = validation
-
-                state.add_result(step.step_id, result)
 
                 state.add_result(step.step_id, result)
 
@@ -95,5 +103,6 @@ async def execute_plan(plan: AgentPlan) -> dict:
         **response,
         "evaluation": evaluation
     }
+
 
 checkpoint_manager = CheckpointManager()

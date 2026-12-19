@@ -1,222 +1,302 @@
-CreativeFlow AI
-An AI-powered creative campaign agent that plans and orchestrates
-multi-step creative workflows.
+# CreativeFlow AI
 
-CreativeFlow AI accepts a campaign goal, creates an execution plan, and
-routes tasks to tools. The current implementation demonstrates an
-image-to-video workflow using a mock provider, with task dependencies,
-retries, validation, checkpoints, and background job tracking.
-Current implementation status: This repository currently uses a
-mock AI provider. It simulates image and video generation and returns
-mock asset IDs; it does not generate real images or videos yet. A
-provider interface and registry are in place to make future
-integrations easier.
+**An agentic AI image creation workspace**
 
-Features
-- Goal-based planning --- converts a creative request into an
-  ordered task plan.
-- Tool orchestration --- routes planned tasks to registered tools
-  such as image_generate and video_generate.
-- Task dependencies --- supports workflows where a later task
-  consumes an earlier task's output, such as using an image asset as
-  the source for a video task.
-- Execution state and checkpoints --- tracks task execution and
-  saves checkpoints in memory.
-- Retry handling --- includes retry logic for failed task
-  execution.
-- Output validation and evaluation --- validates tool results and
-  reports workflow completion metrics.
-- Provider abstraction --- defines a common interface for image
-  and video providers, with a mock implementation and
-  environment-based provider selection.
-- Background jobs --- accepts jobs asynchronously and exposes an
-  endpoint for polling job status.
-- Web interface and API --- serves a lightweight frontend from the
-  FastAPI application and exposes API endpoints.
-- Automated tests --- includes tests for provider behavior,
-  workflow state, retries, checkpoints, and evaluation.
-Architecture
-User
- |
- v
-Web UI / FastAPI API
- |
- v
-Planner
- |  creates ordered tasks
- v
-Execution Router
- |
- +------------------------------+
- |                              |
- v                              v
-Image Tool                  Video Tool
- |                              |
- v                              |
-Provider Registry               |
- |                              |
- v                              |
-Mock Provider ------------------+
- |
- v
-Task Results
- |
- v
-Validation + Evaluation
- |
- v
-Job Status / Workflow Result
-The video task can use the image task's output as an input dependency.
-The provider registry currently selects MockProvider when
-AI_PROVIDER=mock.
-Technology Stack
-- Language: Python
-- Backend: FastAPI
-- Data validation: Pydantic
-- ASGI server: Uvicorn
-- Configuration: python-dotenv
-- Testing: pytest
-- Frontend: HTML, CSS, and JavaScript served by FastAPI
-Project Structure
+CreativeFlow AI is a conversational creative workspace where users can describe an image they want to create, upload a reference image, and request edits through a chat-based interface.
+
+The application uses a custom agent orchestration backend to plan tasks, route them to tools, execute operations, validate results, and manage workflow state.
+
+## Features
+
+### Conversational image workflows
+- Create and manage conversations.
+- Submit creative prompts through a chat interface.
+- Convert user requests into structured execution plans.
+- Route tasks to registered image tools.
+- Display generated and edited assets in the conversation.
+
+### Image upload and editing
+- Upload PNG, JPEG, and WebP reference images.
+- Validate uploaded image formats and file sizes.
+- Maximum upload size: 10 MB.
+- Preview uploaded images in the conversation and asset panel.
+- Use an uploaded image as the reference for subsequent editing requests.
+
+### Agent orchestration
+- Goal-based task planning.
+- Tool registry and execution router.
+- Task state management.
+- Retry handling.
+- Execution checkpoints.
+- Output validation and workflow evaluation.
+
+### Image provider abstraction
+- Mock image provider for development and testing.
+- Cloudflare image provider integration.
+- Environment-based image provider selection.
+
+**Provider status:** The mock workflow is covered by automated tests. Cloudflare integration code is present, but a live Cloudflare API generation has not yet been verified as part of this submission.
+
+## Architecture
+
+```text
+                 Next.js Frontend
+                        |
+                        v
+                 FastAPI Backend
+                        |
+                        v
+                 Conversation API
+                        |
+                        v
+                  Agent Planner
+                        |
+                        v
+                 Execution Router
+                        |
+                        v
+                  Tool Registry
+                        |
+              +---------+---------+
+              |                   |
+              v                   v
+         Image Tool          Image Edit Tool
+              |                   |
+              +---------+---------+
+                        |
+                        v
+                 Provider Registry
+                        |
+              +---------+---------+
+              |                   |
+              v                   v
+          Mock Provider     Cloudflare Provider
+              |                   |
+              +---------+---------+
+                        |
+                        v
+                 Result Validation
+                        |
+                        v
+                Conversation Assets
+```
+
+## Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js, React, TypeScript |
+| Backend | Python, FastAPI |
+| Data validation | Pydantic |
+| Image processing | Pillow |
+| HTTP | HTTPX, Python urllib |
+| Configuration | python-dotenv |
+| Testing | pytest |
+| Development | Git, npm |
+
+## Project structure
+
+```text
 creativeflow-ai/
-├── .gitignore
 ├── README.md
-└── backend/
-    ├── README.md
-    ├── requirements.txt
-    ├── .env.example          # Create this locally; do not commit secrets
-    ├── app/
-    │   ├── main.py
-    │   ├── agents/
-    │   │   ├── checkpoint.py
-    │   │   ├── evaluator.py
-    │   │   ├── model_evaluator.py
-    │   │   ├── planner.py
-    │   │   ├── retry.py
-    │   │   ├── router.py
-    │   │   └── state.py
-    │   ├── providers/
-    │   │   ├── base.py
-    │   │   ├── mock_provider.py
-    │   │   └── registry.py
-    │   ├── schemas/
-    │   │   └── agent.py
-    │   ├── static/
-    │   │   └── index.html
-    │   └── tools/
-    │       ├── copy_tool.py
-    │       ├── image_tool.py
-    │       ├── registry.py
-    │       └── video_tool.py
-    └── tests/
-        ├── test_checkpoint.py
-        ├── test_evaluator.py
-        ├── test_model_evaluator.py
-        ├── test_provider.py
-        ├── test_retry.py
-        └── test_state.py
-Getting Started
-Prerequisites
+├── .gitignore
+├── backend/
+│   ├── .env.example
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── agents/
+│   │   ├── conversations/
+│   │   ├── providers/
+│   │   ├── schemas/
+│   │   ├── static/
+│   │   └── tools/
+│   ├── scripts/
+│   │   └── manual/
+│   └── tests/
+└── frontend/
+    ├── package.json
+    └── src/
+        ├── app/
+        │   ├── api/
+        │   ├── globals.css
+        │   ├── layout.tsx
+        │   └── page.tsx
+        └── lib/
+```
+
+## Getting started
+
+### Prerequisites
+
 - Python 3.10 or later
+- Node.js and npm
 - Git
-1. Clone the repository
+
+### 1. Clone the repository
+
+```bash
 git clone https://github.com/ThayanithiR/creativeflow-ai.git
 cd creativeflow-ai
-2. Create and activate a virtual environment
-Windows Command Prompt:
+```
+
+### 2. Configure the backend
+
+```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\activate
-macOS / Linux:
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-3. Install dependencies
+.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-4. Configure the provider
-Create a file named .env inside the backend/ directory:
-AI_PROVIDER=mock
-The mock provider is the currently supported provider. Do not put API
-keys or other secrets in source files or commit your .env file.
-5. Run the application
-From the backend/ directory, with the virtual environment activated:
+Copy-Item .env.example .env
+```
+
+The default configuration uses mock providers, so external API credentials are not required for the mock workflow.
+
+Backend environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `AI_PROVIDER` | General agent provider selection; defaults to `mock` |
+| `IMAGE_PROVIDER` | Image provider: `mock` or `cloudflare` |
+| `CLOUDFLARE_ACCOUNT_ID` | Required for Cloudflare image generation |
+| `CLOUDFLARE_API_TOKEN` | Required for Cloudflare image generation |
+
+To use Cloudflare, configure the account ID and API token in `backend/.env`, then set:
+
+```dotenv
+IMAGE_PROVIDER=cloudflare
+```
+
+Never commit `.env` or API credentials.
+
+### 3. Start the backend
+
+From the `backend/` directory:
+
+```powershell
 uvicorn app.main:app --reload
-Open:
-- Web application: http://127.0.0.1:8000/
+```
+
+Backend URLs:
+
+- Application: http://127.0.0.1:8000
 - Health check: http://127.0.0.1:8000/health
-- Interactive API documentation: http://127.0.0.1:8000/docs
-API Overview
-  Method                  Endpoint                             Purpose
-  GET                   /                                  Serves the web
-interface
+- API documentation: http://127.0.0.1:8000/docs
 
-  GET                   /health                            Checks whether the
-backend is healthy
+### 4. Start the frontend
 
-  POST                  /agent/plan                        Creates a plan for a
-submitted agent request
+Open a second terminal:
 
-  POST                  /agent/run                         Runs a workflow
-synchronously
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-  POST                  /agent/jobs                        Submits a workflow as a
-background job
+Open:
 
-  GET                   /agent/jobs/{job_id}               Retrieves background
-job status and result
-GET                   /agent/checkpoint/{execution_id}   Retrieves an execution
-checkpoint, if
-available
-For request schemas and interactive endpoint testing, run the
-application and visit /docs.
-Example Workflow
-A request such as:
-Create a premium image and promotional video for my sports shoes.
+http://localhost:3000
 
-can be planned as:
-1. image_generate --- create the campaign image.
-2. video_generate --- create a promotional video using the image
-   task's output.
-With AI_PROVIDER=mock, the tools return simulated results with mock
-asset IDs. The workflow response includes task statuses, validation
-results, retry counts, and an execution evaluation.
-Run Tests
-From the backend/ directory with the virtual environment activated:
-python -m pytest -q
-The project currently has 22 automated tests passing in the
-development environment.
-Current Limitations
-- Mock media only: real image and video generation provider
-  integrations are not implemented.
-- In-memory job storage: background job status is held in process
-  memory and is lost when the backend process restarts.
-- In-memory checkpoints: checkpoints are not persisted to a
-  database and are lost when the process restarts.
-- Single-process demonstration: the current in-memory job and
-  checkpoint managers are intended for a development/demo workflow,
-  not multi-worker production deployment.
-- Provider selection: the registry currently supports mock;
-  other provider names raise an unsupported-provider error.
-These limitations are explicit extension points for future development.
-Roadmap
-- [ ] Integrate a real image-generation provider.
-- [ ] Integrate a real video-generation provider.
-- [ ] Add persistent job and checkpoint storage.
-- [ ] Add durable background task processing.
-- [ ] Add authentication, authorization, and request-level safeguards.
-- [ ] Add structured monitoring and production deployment
-  configuration.
-- [ ] Expand integration and end-to-end test coverage.
-Contributing
-Contributions and suggestions are welcome. For substantial changes, open
-an issue first to discuss the proposed improvement.
+Optional frontend environment variables:
 
-When contributing:
-1. Keep provider-specific logic behind the provider interface.
-2. Add or update tests for behavior changes.
-3. Never commit .env files, credentials, or generated secrets.
-4. Run the test suite before submitting changes.
-License
-No license has been specified yet. Until a license is added, the
-repository is not granted an open-source license; do not assume that
-others have permission to reuse, modify, or distribute the code.
+| Variable | Purpose |
+|---|---|
+| `BACKEND_URL` | Backend URL used by Next.js API routes |
+| `NEXT_PUBLIC_BACKEND_URL` | Backend URL used by the browser for asset access |
+
+Both default to `http://127.0.0.1:8000`.
+
+## API overview
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Backend health check |
+| POST | `/conversations` | Create a conversation |
+| GET | `/conversations/{conversation_id}` | Retrieve conversation |
+| POST | `/conversations/{conversation_id}/messages` | Add a conversation message |
+| POST | `/conversations/{conversation_id}/images` | Upload a reference image |
+| POST | `/conversations/{conversation_id}/chat` | Submit a conversational creative request |
+| POST | `/agent/plan` | Create an execution plan |
+| POST | `/agent/run` | Execute a workflow synchronously |
+| POST | `/agent/jobs` | Submit a background workflow |
+| GET | `/agent/jobs/{job_id}` | Retrieve background job status |
+| GET | `/agent/checkpoint/{execution_id}` | Retrieve an execution checkpoint |
+
+For request and response schemas, use the interactive API documentation at `/docs`.
+
+## Testing
+
+### Backend tests
+
+From the `backend/` directory:
+
+```powershell
+python -m pytest tests/ -q
+```
+
+Latest verified result:
+
+```text
+46 passed
+```
+
+### Frontend lint
+
+From the `frontend/` directory:
+
+```powershell
+npm run lint
+```
+
+### Frontend production build
+
+```powershell
+npm run build
+```
+
+The frontend lint and production build have both been verified successfully during development.
+
+## Product scope
+
+### Version 1 — Current prototype
+
+- Conversational image creation workflow.
+- Agent-based planning and tool execution.
+- Reference image uploads.
+- Image editing through conversational prompts.
+- Asset display within conversations.
+- Mock provider for development.
+- Cloudflare image provider integration.
+- Execution validation, retries, and checkpoints.
+
+### Version 2 — Future improvements
+
+- Persistent conversation and asset storage.
+- User authentication and authorization.
+- URL-based reference attachments.
+- Video upload and generation workflows.
+- Model selection.
+- Reusable creative skills and templates.
+- More advanced agent clarification and approval flows.
+- Production monitoring and deployment.
+
+## Engineering decisions and trade-offs
+
+- **Custom orchestration:** The application uses a Python-based planner, router, tool registry, and execution state system instead of the fal Agent SDK. This allowed the prototype to demonstrate explicit control over task execution, retries, validation, and checkpoints. This is a deliberate deviation from the assignment's suggested SDK.
+- **Mock-first development:** Mock providers make workflows testable without requiring paid API calls during development.
+- **Provider abstraction:** Image-generation implementations are isolated behind a provider interface to make future integrations easier.
+- **In-memory conversations:** Conversations and their associated state are currently held in memory. They are not durable across backend restarts.
+- **Image-first scope:** This prototype prioritizes image generation and editing rather than implementing the full image-and-video experience.
+
+## Current limitations
+
+- Conversation history is not persisted to a database.
+- In-memory conversation state is lost when the backend restarts.
+- Cloudflare live generation has not been verified in the submission workflow.
+- Video generation is outside the current prototype scope.
+- Authentication and multi-user access controls are not implemented.
+- The custom orchestration approach does not use the fal Agent SDK.
+
+## License
+
+No license has been specified yet. Until a license is added, the repository does not grant others permission to reuse, modify, or distribute the code.
