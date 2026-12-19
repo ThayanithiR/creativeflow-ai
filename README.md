@@ -35,7 +35,7 @@ The application uses a custom agent orchestration backend to plan tasks, route t
 - Cloudflare image provider integration.
 - Environment-based image provider selection.
 
-**Provider status:** The mock workflow is covered by automated tests. Cloudflare integration code is present, but a live Cloudflare API generation has not yet been verified as part of this submission.
+**Provider status:** The mock workflow is covered by automated tests. Cloudflare image generation has been successfully verified with a live API call through the application. Generated output was validated as a genuine PNG image (1024 Ã— 1024). The Cloudflare image-editing API path is implemented but has not yet been independently verified with a live request.
 
 ## Architecture
 
@@ -98,31 +98,31 @@ The application uses a custom agent orchestration backend to plan tasks, route t
 
 ```text
 creativeflow-ai/
-├── README.md
-├── .gitignore
-├── backend/
-│   ├── .env.example
-│   ├── requirements.txt
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── agents/
-│   │   ├── conversations/
-│   │   ├── providers/
-│   │   ├── schemas/
-│   │   ├── static/
-│   │   └── tools/
-│   ├── scripts/
-│   │   └── manual/
-│   └── tests/
-└── frontend/
-    ├── package.json
-    └── src/
-        ├── app/
-        │   ├── api/
-        │   ├── globals.css
-        │   ├── layout.tsx
-        │   └── page.tsx
-        └── lib/
+â”œâ”€â”€ README.md
+â”œâ”€â”€ .gitignore
+â”œâ”€â”€ backend/
+â”‚   â”œâ”€â”€ .env.example
+â”‚   â”œâ”€â”€ requirements.txt
+â”‚   â”œâ”€â”€ app/
+â”‚   â”‚   â”œâ”€â”€ main.py
+â”‚   â”‚   â”œâ”€â”€ agents/
+â”‚   â”‚   â”œâ”€â”€ conversations/
+â”‚   â”‚   â”œâ”€â”€ providers/
+â”‚   â”‚   â”œâ”€â”€ schemas/
+â”‚   â”‚   â”œâ”€â”€ static/
+â”‚   â”‚   â””â”€â”€ tools/
+â”‚   â”œâ”€â”€ scripts/
+â”‚   â”‚   â””â”€â”€ manual/
+â”‚   â””â”€â”€ tests/
+â””â”€â”€ frontend/
+    â”œâ”€â”€ package.json
+    â””â”€â”€ src/
+        â”œâ”€â”€ app/
+        â”‚   â”œâ”€â”€ api/
+        â”‚   â”œâ”€â”€ globals.css
+        â”‚   â”œâ”€â”€ layout.tsx
+        â”‚   â””â”€â”€ page.tsx
+        â””â”€â”€ lib/
 ```
 
 ## Getting started
@@ -224,6 +224,7 @@ Both default to `http://127.0.0.1:8000`.
 
 For request and response schemas, use the interactive API documentation at `/docs`.
 
+
 ## Testing
 
 ### Backend tests
@@ -234,11 +235,13 @@ From the `backend/` directory:
 python -m pytest tests/ -q
 ```
 
-Latest verified result:
+Latest verified result (December 19, 2026):
 
 ```text
-46 passed
+46 passed, 1 warning
 ```
+
+The warning is a Starlette/httpx deprecation notice and does not cause test failures.
 
 ### Frontend lint
 
@@ -256,9 +259,10 @@ npm run build
 
 The frontend lint and production build have both been verified successfully during development.
 
+
 ## Product scope
 
-### Version 1 — Current prototype
+### Version 1  Current prototype
 
 - Conversational image creation workflow.
 - Agent-based planning and tool execution.
@@ -269,7 +273,7 @@ The frontend lint and production build have both been verified successfully duri
 - Cloudflare image provider integration.
 - Execution validation, retries, and checkpoints.
 
-### Version 2 — Future improvements
+### Version 2  Future improvements
 
 - Persistent conversation and asset storage.
 - User authentication and authorization.
@@ -292,7 +296,7 @@ The frontend lint and production build have both been verified successfully duri
 
 - Conversation history is not persisted to a database.
 - In-memory conversation state is lost when the backend restarts.
-- Cloudflare live generation has not been verified in the submission workflow.
+- Live Cloudflare image generation is verified; live Cloudflare image editing has not been independently verified.
 - Video generation is outside the current prototype scope.
 - Authentication and multi-user access controls are not implemented.
 - The custom orchestration approach does not use the fal Agent SDK.

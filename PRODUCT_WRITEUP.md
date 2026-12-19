@@ -38,7 +38,7 @@ The frontend is built with Next.js, React, and TypeScript. The backend uses Pyth
 
 The agent uses a custom orchestration layer rather than directly coupling the application to a single provider SDK. This provides control over tool routing, execution limits, retries, checkpoints, and validation.
 
-A provider abstraction separates workflow logic from image-generation infrastructure. The mock provider supports deterministic development and testing without consuming API credits. A Cloudflare provider is implemented, but live API generation has not yet been verified.
+A provider abstraction separates workflow logic from image-generation infrastructure. The mock provider supports deterministic development and testing without consuming API credits. The Cloudflare image provider has also been verified through a live application workflow. The generated image was validated as a genuine PNG (1024 × 1024), with the provider response converted to PNG before storage. The live image-editing API path is implemented but has not yet been independently verified.
 
 **Trade-offs:** Conversations are currently stored in memory, so they do not survive a backend restart. Authentication and durable storage are deferred to a later version.
 
@@ -56,10 +56,14 @@ These features were deliberately excluded from the first version to keep the ini
 
 ## 6. Validation, limitations, and next steps
 
-The backend test suite currently passes **46 tests**. Frontend linting and production-build checks have also passed in the development workflow. The upload and image-edit interface has been exercised in the browser.
+The backend test suite passes **46 tests**. Python compilation, frontend linting, and the frontend production build have also passed during development.
 
-The current evidence does not establish successful live Cloudflare generation; provider tests use mocked network responses. The configured provider and live credentials should be verified before presenting the application as production-connected.
+The application has been tested with live Cloudflare image generation. A generated image was successfully returned through the application, saved, and verified as a genuine PNG image with dimensions of 1024 × 1024. Automated provider tests additionally validate image conversion and output integrity.
 
-The assignment requests the fal Agent SDK. This implementation instead uses custom Python orchestration. That is a deliberate architectural deviation, not SDK compliance, and should be evaluated as a trade-off.
+The live Cloudflare image-editing API path has been implemented but has not yet been independently verified with a live request. Automated tests do not replace that verification.
 
-**Next steps:** Verify live image generation if credentials are available, add persistent storage, and improve execution feedback and recovery for longer-running workflows.
+The assignment requests the fal Agent SDK. This implementation instead uses custom Python orchestration. This is a deliberate architectural deviation, not SDK compliance, and remains a potential evaluation trade-off.
+
+Other limitations include in-memory conversation storage, no persistent database, and no authentication or multi-user access controls.
+
+**Next steps:** Verify live image editing, introduce persistent storage, and improve execution feedback and recovery for longer-running workflows.
